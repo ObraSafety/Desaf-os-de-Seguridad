@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Héroe de la Seguridad: Edición Multijugador</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #111827;
+            overflow-y: auto;
+        }
+        #login-animation-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+        }
+        .app-content {
+            position: relative;
+            z-index: 1;
+        }
+        .font-orbitron {
+            font-family: 'Orbitron', sans-serif;
+        }
+        .glass-panel {
+            background: rgba(31, 41, 55, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 1rem;
+        }
+        .btn-primary {
+            background-color: #0891b2;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 15px rgba(8, 145, 178, 0.5);
+        }
+        .btn-primary:hover {
+            background-color: #06b6d4;
+            transform: translateY(-3px);
+            box-shadow: 0 0 25px rgba(6, 182, 212, 0.7);
+        }
+        .badge-unlocked {
+            filter: none;
+            opacity: 1;
+            transform: scale(1.05);
+            box-shadow: 0 0 10px rgba(250, 204, 21, 0.6);
+        }
+        .badge-locked {
+            filter: grayscale(100%) brightness(0.7);
+            opacity: 0.6;
+            transition: all 0.3s ease;
+        }
+        .option-btn:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+        .correct-answer {
+            background-color: #10b981 !important;
+            color: white;
+            border-color: #059669 !important;
+        }
+        .incorrect-answer {
+            background-color: #ef4444 !important;
+            color: white;
+            border-color: #dc2626 !important;
+        }
+        .tab-active {
+            background-color: #0891b2;
+            color: white;
+        }
+        .tab-inactive {
+            background-color: #374151;
+            color: #d1d5db;
+        }
+        #celebration-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 4px solid #3498db;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-gray-200">
+    
+    <canvas id="login-animation-canvas"></canvas>
+
+    <!-- Contenedor Principal -->
+    <div id="app-container" class="app-content min-h-screen p-4 md:p-8 flex flex-col items-center">
+
+        <!-- Pantalla de Inicio de Sesión -->
+        <div id="login-screen" class="w-full max-w-md flex-grow flex items-center">
+            <div class="glass-panel p-8 text-center w-full">
+                <div id="auth-spinner" class="hidden spinner mx-auto mb-4"></div>
+                <h1 class="font-orbitron text-3xl sm:text-4xl font-bold text-cyan-400 mb-2">HÉROE DE LA SEGURIDAD</h1>
+                <p class="text-lg text-gray-300 mb-8">Auspiciado por Plaindes</p>
+                <form id="login-form" class="space-y-6">
+                    <input type="text" id="playerName" placeholder="Ingresa tu nombre completo" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500" required>
+                    <input type="text" id="playerWorksite" placeholder="Obra / Proyecto" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-3 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500" required>
+                    <button type="submit" class="w-full btn-primary font-bold text-white py-3 rounded-lg text-lg">
+                        COMENZAR DESAFÍO
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Pantalla de Juego Principal -->
+        <div id="game-screen" class="hidden w-full max-w-7xl">
+            <header class="flex flex-wrap justify-between items-center mb-6 gap-4">
+                <h1 class="font-orbitron text-2xl sm:text-3xl font-bold text-cyan-400">HÉROE DE LA SEGURIDAD</h1>
+                <div class="flex items-center space-x-2 sm:space-x-4">
+                     <button id="mute-btn" class="bg-gray-600 hover:bg-gray-500 text-white font-bold p-2 rounded-full transition">
+                        <svg id="icon-unmuted" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /></svg>
+                        <svg id="icon-muted" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" /></svg>
+                    </button>
+                    <button onclick="showScreen('dashboard-screen')" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-4 rounded-lg transition text-sm sm:text-base">Ver Clasificación</button>
+                </div>
+            </header>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Columna de Juego -->
+                <main id="main-game" class="lg:col-span-2 glass-panel p-4 sm:p-6 md:p-8">
+                    <div id="question-area">
+                        <h2 id="question-title" class="font-orbitron text-xl sm:text-2xl font-bold text-cyan-400 mb-2"></h2>
+                        <p id="question-text" class="mt-2 text-gray-300 text-base sm:text-lg mb-4"></p>
+                        <div id="image-container" class="my-4 flex justify-center items-center bg-gray-900/50 rounded-lg min-h-[200px] sm:min-h-[300px] relative overflow-hidden"></div>
+                        <div id="options-container" class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6"></div>
+                        <div id="feedback-container" class="mt-6 text-left font-semibold text-base sm:text-lg h-24"></div>
+                    </div>
+                     <div id="level-complete-screen" class="hidden text-center py-10 relative">
+                        <canvas id="celebration-canvas"></canvas>
+                        <h2 class="font-orbitron text-2xl sm:text-3xl font-bold text-green-400 mb-4">¡NIVEL SUPERADO!</h2>
+                        <div id="earned-badge-display" class="flex flex-col items-center"></div>
+                        <button onclick="nextLevel()" class="mt-8 btn-primary font-bold text-white py-3 px-8 rounded-lg text-lg">Siguiente Nivel</button>
+                    </div>
+                    <div id="game-complete-screen" class="hidden text-center py-10">
+                        <h2 class="font-orbitron text-3xl sm:text-4xl font-bold text-amber-400 mb-4">¡FELICIDADES, HÉROE DE LA SEGURIDAD!</h2>
+                        <p class="text-lg text-gray-300 mb-6">Has completado todos los desafíos.</p>
+                        <button onclick="showScreen('dashboard-screen')" class="mt-8 btn-primary font-bold text-white py-3 px-8 rounded-lg text-lg">Ver Clasificación Final</button>
+                    </div>
+                </main>
+
+                <!-- Panel de Control del Jugador -->
+                <aside id="player-dashboard" class="glass-panel p-4 sm:p-6 h-fit">
+                    <h3 class="font-orbitron text-xl font-bold text-cyan-400 border-b-2 border-cyan-500/50 pb-2 mb-4">PANEL DE CONTROL</h3>
+                    <div class="space-y-3 mb-6 text-base sm:text-lg">
+                        <p><strong>Jugador:</strong> <span id="dashboard-name" class="font-bold text-white"></span></p>
+                        <p><strong>Obra:</strong> <span id="dashboard-worksite" class="font-bold text-white"></span></p>
+                        <p><strong>Puntaje:</strong> <span id="dashboard-score" class="font-bold text-amber-400 text-2xl">0</span></p>
+                    </div>
+                     <button onclick="downloadDataAsExcel()" class="w-full mb-4 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg transition text-sm sm:text-base">Descargar Datos (Excel)</button>
+                    <h3 class="font-orbitron text-xl font-bold text-cyan-400 border-b-2 border-cyan-500/50 pb-2 mb-4">INSIGNIAS</h3>
+                    <div id="badges-container" class="grid grid-cols-3 sm:grid-cols-3 gap-2 sm:gap-4"></div>
+                </aside>
+            </div>
+        </div>
+
+        <!-- Pantalla de Top de Participantes -->
+        <div id="dashboard-screen" class="hidden w-full max-w-5xl">
+             <div class="glass-panel p-4 sm:p-8">
+                <h1 class="font-orbitron text-2xl sm:text-3xl font-bold text-amber-400 mb-6 text-center">CLASIFICACIÓN GLOBAL</h1>
+                <div class="flex justify-center mb-6">
+                    <div class="flex rounded-lg bg-gray-800 p-1 text-sm sm:text-base">
+                        <button id="tab-players" class="px-3 sm:px-4 py-2 font-bold rounded-md transition" onclick="switchTab('players')">Top Jugadores</button>
+                        <button id="tab-companies" class="px-3 sm:px-4 py-2 font-bold rounded-md transition" onclick="switchTab('companies')">Top Obras</button>
+                    </div>
+                </div>
+                
+                <div id="leaderboard-players">
+                    <div class="overflow-y-auto max-h-96 text-xs sm:text-base">
+                        <table class="w-full text-left">
+                            <thead class="sticky top-0 bg-gray-800">
+                                <tr class="border-b border-gray-600">
+                                    <th class="p-2 sm:p-3 font-orbitron">Rango</th>
+                                    <th class="p-2 sm:p-3 font-orbitron">Nombre</th>
+                                    <th class="p-2 sm:p-3 font-orbitron">Obra</th>
+                                    <th class="p-2 sm:p-3 font-orbitron">Puntaje</th>
+                                    <th class="p-2 sm:p-3 font-orbitron">🏆</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-body-players"></tbody>
+                        </table>
+                    </div>
+                </div>
+                
+                <div id="leaderboard-companies" class="hidden">
+                    <div class="overflow-y-auto max-h-96 text-sm sm:text-base">
+                        <table class="w-full text-left">
+                            <thead class="sticky top-0 bg-gray-800">
+                                <tr class="border-b border-gray-600">
+                                    <th class="p-2 sm:p-3 font-orbitron">Rango</th>
+                                    <th class="p-2 sm:p-3 font-orbitron">Obra</th>
+                                    <th class="p-2 sm:p-3 font-orbitron">Total Insignias 🏆</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-body-companies"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="text-center mt-8">
+                    <button onclick="showScreen('game-screen')" class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-6 rounded-lg transition">Volver al Juego</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        // Importar funciones de Firebase
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+        import { getFirestore, doc, setDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+        // --- BASE DE DATOS DEL JUEGO ---
+        const gameData = [
+            {
+                level: 1, title: "Conceptos Básicos (Ley 29783)", badge: { name: "Cimiento Seguro", icon: "🏛️" },
+                questions: [
+                    { question: "Según la Ley N° 29783, ¿cuál es el principio fundamental que rige el Sistema de Gestión de la SST?", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Principio+de+Prevención", norma: "Ley N° 29783", options: ["Principio de Responsabilidad", "Principio de Prevención", "Principio de Cooperación", "Principio de Fiscalización"], answer: "Principio de Prevención" },
+                    { question: "Un 'Acto Subestándar' o 'Acto Inseguro' se define como:", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Acto+Inseguro", norma: "D.S. 005-2012-TR", options: ["Una falla en el equipo o entorno de trabajo", "Toda acción o práctica incorrecta ejecutada por el trabajador", "Una condición climática adversa", "Falta de señalización"], answer: "Toda acción o práctica incorrecta ejecutada por el trabajador" }
+                ]
+            },
+            {
+                level: 2, title: "Trabajos en Excavaciones (G.050)", badge: { name: "Guardián de Zanjas", icon: "🛡️" },
+                questions: [
+                    { question: "Según la norma G.050, ¿a qué distancia mínima del borde de una excavación se debe acopiar el material extraído?", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Acopio+de+Material", norma: "G.050", options: ["0.60 metros", "1.00 metro", "1.50 metros", "No hay distancia mínima"], answer: "0.60 metros" },
+                    { question: "En una excavación, si se encuentra una tubería no identificada en los planos, ¿qué acción se debe tomar de inmediato?", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Tubería+Desconocida", norma: "G.050", options: ["Continuar excavando con más cuidado", "Intentar mover la tubería con la excavadora", "Detener el trabajo y notificar al supervisor inmediatamente", "Asumir que está en desuso y romperla"], answer: "Detener el trabajo y notificar al supervisor inmediatamente" }
+                ]
+            },
+            {
+                level: 3, title: "Trabajos en Caliente (NFPA 51B)", badge: { name: "Chispa Controlada", icon: "🔥" },
+                questions: [
+                    { question: "Para un trabajo de soldadura, ¿cuál es el rol del 'Vigía de Fuego' una vez finalizado el trabajo?", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Vigía+de+Fuego", norma: "NFPA 51B", options: ["Retirarse inmediatamente con el soldador", "Limpiar el área de trabajo", "Permanecer en el área por lo menos 30 minutos vigilando chispas ocultas", "Firmar el permiso de trabajo y archivarlo"], answer: "Permanecer en el área por lo menos 30 minutos vigilando chispas ocultas" },
+                    { question: "Al usar un soplete de oxicorte, las válvulas anti-retorno de llama deben estar instaladas en:", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Válvulas+Anti-retorno", norma: "Indecopi NTP 399.010", options: ["Solo en la manguera de oxígeno", "Solo en la manguera de gas combustible", "En el soplete y en los reguladores de los cilindros", "No son necesarias si se trabaja al aire libre"], answer: "En el soplete y en los reguladores de los cilindros" }
+                ]
+            },
+            {
+                level: 4, title: "Riesgo Eléctrico (CNE)", badge: { name: "Voltaje Cero", icon: "⚡" },
+                questions: [
+                    { question: "Según el Código Nacional de Electricidad, ¿cuál de las 5 reglas de oro para trabajos sin tensión se debe realizar en primer lugar?", image: "https://placehold.co/600x350/1f2937/9ca3af?text=5+Reglas+de+Oro", norma: "CNE - Utilización", options: ["Verificar ausencia de tensión", "Bloquear y señalizar", "Corte efectivo de todas las fuentes de tensión", "Puesta a tierra y en cortocircuito"], answer: "Corte efectivo de todas las fuentes de tensión" },
+                    { question: "La distancia mínima de seguridad para trabajos cerca de líneas aéreas de 50 kV (kilovoltios) es de:", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Distancia+de+Seguridad", norma: "RM 111-2013-MEM/DM", options: ["1.0 metro", "3.0 metros", "5.0 metros", "Es seguro si no se toca el cable"], answer: "3.0 metros" }
+                ]
+            },
+            {
+                level: 5, title: "Espacios Confinados (OSHA 29 CFR)", badge: { name: "Vigilante del Vacío", icon: "🌀" },
+                questions: [
+                    { question: "En un espacio confinado, un nivel de oxígeno del 22.5% se considera:", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Nivel+de+Oxígeno", norma: "OSHA 29 CFR 1910.146", options: ["Atmósfera segura para ingresar", "Deficiente en oxígeno", "Una atmósfera enriquecida en oxígeno (peligro de incendio)", "Dentro del rango normal"], answer: "Una atmósfera enriquecida en oxígeno (peligro de incendio)" },
+                    { question: "El permiso de entrada a un espacio confinado (PETAR) debe ser cancelado cuando:", image: "https://placehold.co/600x350/1f2937/9ca3af?text=PETAR+Cancelado", norma: "OSHA 29 CFR 1910.146", options: ["Se termina el turno de trabajo", "Las condiciones de trabajo cambian", "El vigía se ausenta momentáneamente", "Todas las anteriores son correctas"], answer: "Todas las anteriores son correctas" }
+                ]
+            },
+             {
+                level: 6, title: "Trabajos en Altura (G.050)", badge: { name: "Conquistador de Cimas", icon: "🧗" },
+                questions: [
+                    { question: "Según la norma G.050, ¿a partir de qué altura se considera un trabajo en altura y requiere un sistema de protección contra caídas?", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Medición+de+Altura", norma: "G.050", options: ["1.50 metros", "1.80 metros", "2.00 metros", "2.10 metros"], answer: "1.80 metros" },
+                    { question: "El 'Factor de Caída' en trabajos de altura se calcula como:", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Factor+de+Caída", norma: "ANSI Z359", options: ["Altura de la caída / Longitud de la línea de anclaje", "Peso del trabajador / Resistencia del anclaje", "Altura del anclaje - Altura del trabajador", "No es un cálculo relevante"], answer: "Altura de la caída / Longitud de la línea de anclaje" }
+                ]
+            },
+            {
+                level: 7, title: "Trabajos de Izaje (ASME B30.5)", badge: { name: "Maestro de Cargas", icon: "🏗️" },
+                questions: [
+                    { question: "Antes de un izaje crítico, se realiza una reunión pre-izaje. ¿Cuál es su propósito principal?", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Reunión+Pre-Izaje", norma: "ASME B30.5", options: ["Distribuir los EPPs", "Verificar el clima", "Revisar el plan de izaje y roles de cada persona", "Tomar un café"], answer: "Revisar el plan de izaje y roles de cada persona" },
+                    { question: "Está prohibido operar una grúa si la velocidad del viento supera los:", image: "https://placehold.co/600x350/1f2937/9ca3af?text=Viento+y+Grúa", norma: "ASME B30.5", options: ["20 km/h", "30 km/h", "50 km/h", "Lo que indique el manual del fabricante"], answer: "Lo que indique el manual del fabricante" }
+                ]
+            }
+        ];
+
+        // --- ESTADO DEL JUEGO Y VARIABLES GLOBALES ---
+        let gameState = { currentUser: null, currentLevelIndex: 0, currentQuestionIndex: 0, score: 0, unlockedBadges: [] };
+        let allPlayers = [];
+        let isMuted = false;
+        let music;
+        let celebrationAnimationId;
+        let loginAnimationId;
+        let db, auth;
+
+        // --- ELEMENTOS DEL DOM ---
+        const screens = { 'login-screen': document.getElementById('login-screen'), 'game-screen': document.getElementById('game-screen'), 'dashboard-screen': document.getElementById('dashboard-screen') };
+        const loginForm = document.getElementById('login-form');
+        const authSpinner = document.getElementById('auth-spinner');
+        const questionTitle = document.getElementById('question-title');
+        const questionText = document.getElementById('question-text');
+        const imageContainer = document.getElementById('image-container');
+        const optionsContainer = document.getElementById('options-container');
+        const feedbackContainer = document.getElementById('feedback-container');
+        const levelCompleteScreen = document.getElementById('level-complete-screen');
+        const gameCompleteScreen = document.getElementById('game-complete-screen');
+        const questionArea = document.getElementById('question-area');
+        const earnedBadgeDisplay = document.getElementById('earned-badge-display');
+        const muteBtn = document.getElementById('mute-btn');
+        const iconMuted = document.getElementById('icon-muted');
+        const iconUnmuted = document.getElementById('icon-unmuted');
+        
+        // --- INICIALIZACIÓN ---
+        document.addEventListener('DOMContentLoaded', init);
+
+        async function init() {
+            initializeFirebase();
+            loginForm.addEventListener('submit', handleLogin);
+            muteBtn.addEventListener('click', toggleMute);
+            initializeBadgesUI();
+            switchTab('players');
+            startLoginAnimation();
+        }
+
+        async function initializeFirebase() {
+            // Estas variables __app_id y __firebase_config son proporcionadas por el entorno de ejecución
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+
+            if (Object.keys(firebaseConfig).length === 0) {
+                console.error("Firebase config is missing.");
+                return;
+            }
+
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+
+            try {
+                authSpinner.classList.remove('hidden');
+                loginForm.classList.add('hidden');
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                console.log("Authenticated user:", auth.currentUser.uid);
+                listenToLeaderboard();
+            } catch (error) {
+                console.error("Authentication failed:", error);
+            } finally {
+                authSpinner.classList.add('hidden');
+                loginForm.classList.remove('hidden');
+            }
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const playerName = document.getElementById('playerName').value.trim();
+            const playerWorksite = document.getElementById('playerWorksite').value.trim();
+            
+            if (playerName && playerWorksite && auth.currentUser) {
+                gameState.currentUser = { 
+                    uid: auth.currentUser.uid,
+                    name: playerName, 
+                    worksite: playerWorksite 
+                };
+                await saveProgress(); // Guardar nombre y obra
+                showScreen('game-screen');
+                startGame();
+            }
+        }
+
+        function startGame() {
+            cancelAnimationFrame(loginAnimationId);
+            gameState = { ...gameState, currentLevelIndex: 0, currentQuestionIndex: 0, score: 0, unlockedBadges: [] };
+            updatePlayerDashboard();
+            initializeBadgesUI();
+            gameCompleteScreen.classList.add('hidden');
+            loadLevel();
+        }
+
+        function loadLevel() {
+            if (gameState.currentLevelIndex >= gameData.length) {
+                showGameComplete();
+                return;
+            }
+            levelCompleteScreen.classList.add('hidden');
+            questionArea.classList.remove('hidden');
+            gameState.currentQuestionIndex = 0;
+            playLevelMusic(gameState.currentLevelIndex);
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            feedbackContainer.innerHTML = '';
+            const level = gameData[gameState.currentLevelIndex];
+            const question = level.questions[gameState.currentQuestionIndex];
+            questionTitle.textContent = `NIVEL ${level.level}: ${level.title}`;
+            questionText.textContent = question.question;
+            optionsContainer.innerHTML = '';
+            imageContainer.innerHTML = '';
+
+            const img = document.createElement('img');
+            img.src = question.image;
+            img.alt = "Escenario de seguridad";
+            img.className = "rounded-lg shadow-lg object-contain h-full w-full";
+            imageContainer.appendChild(img);
+
+            question.options.forEach(option => {
+                const button = document.createElement('button');
+                button.innerHTML = option;
+                button.className = "option-btn w-full text-left p-4 rounded-lg bg-gray-700 border-2 border-gray-600 hover:bg-gray-600 hover:border-cyan-500 focus:outline-none transition";
+                button.onclick = () => handleAnswer(option);
+                optionsContainer.appendChild(button);
+            });
+        }
+
+        async function handleAnswer(selectedAnswer) {
+            optionsContainer.querySelectorAll('button').forEach(btn => btn.disabled = true);
+
+            const level = gameData[gameState.currentLevelIndex];
+            const question = level.questions[gameState.currentQuestionIndex];
+            const correctAnswer = question.answer;
+
+            if (selectedAnswer === correctAnswer) {
+                feedbackContainer.innerHTML = `<p class="text-green-400">¡Correcto! +10 Puntos. <span class="text-gray-400 text-sm">(Norma: ${question.norma})</span></p>`;
+                gameState.score += 10;
+                highlightAnswer(selectedAnswer, true);
+            } else {
+                feedbackContainer.innerHTML = `<p class="text-red-400">Incorrecto. La respuesta correcta es: "${correctAnswer}". <span class="text-gray-400 text-sm">(Norma: ${question.norma})</span></p>`;
+                highlightAnswer(selectedAnswer, false);
+            }
+            
+            updatePlayerDashboard();
+            await saveProgress();
+
+            setTimeout(() => {
+                gameState.currentQuestionIndex++;
+                if (gameState.currentQuestionIndex >= level.questions.length) {
+                    showLevelComplete();
+                } else {
+                    loadQuestion();
+                }
+            }, 3000);
+        }
+        
+        function highlightAnswer(selected, isCorrect) {
+            const correctAnswer = gameData[gameState.currentLevelIndex].questions[gameState.currentQuestionIndex].answer;
+            optionsContainer.querySelectorAll('button').forEach(btn => {
+                if(btn.innerHTML === correctAnswer) btn.classList.add('correct-answer');
+                if(btn.innerHTML === selected && !isCorrect) btn.classList.add('incorrect-answer');
+            });
+        }
+
+        function showLevelComplete() {
+            const level = gameData[gameState.currentLevelIndex];
+            gameState.unlockedBadges.push(level.badge);
+            questionArea.classList.add('hidden');
+            levelCompleteScreen.classList.remove('hidden');
+            earnedBadgeDisplay.innerHTML = `<div class="text-6xl mb-4">${level.badge.icon}</div><p class="text-xl text-gray-300">Has ganado la insignia:</p><p class="text-2xl font-bold text-amber-400">${level.badge.name}</p>`;
+            updateBadgesUI();
+            triggerCelebration();
+        }
+
+        function nextLevel() {
+            cancelAnimationFrame(celebrationAnimationId);
+            const canvas = document.getElementById('celebration-canvas');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            gameState.currentLevelIndex++;
+            loadLevel();
+        }
+        
+        async function showGameComplete() {
+            if (music) music.stop();
+            questionArea.classList.add('hidden');
+            levelCompleteScreen.classList.add('hidden');
+            gameCompleteScreen.classList.remove('hidden');
+            await saveProgress();
+            triggerCelebration(true); // Grand finale celebration
+        }
+
+        // --- UI & DASHBOARD FUNCTIONS ---
+        function showScreen(screenId) {
+            Object.values(screens).forEach(screen => screen.classList.add('hidden'));
+            screens[screenId].classList.remove('hidden');
+            if (screenId === 'dashboard-screen') {
+                renderLeaderboardPlayers();
+                renderLeaderboardCompanies();
+            }
+        }
+
+        function updatePlayerDashboard() {
+            if (gameState.currentUser) {
+                document.getElementById('dashboard-name').textContent = gameState.currentUser.name;
+                document.getElementById('dashboard-worksite').textContent = gameState.currentUser.worksite;
+            }
+            document.getElementById('dashboard-score').textContent = gameState.score;
+        }
+
+        function initializeBadgesUI() {
+            const badgesContainer = document.getElementById('badges-container');
+            badgesContainer.innerHTML = '';
+            gameData.forEach(level => {
+                const badgeEl = document.createElement('div');
+                badgeEl.id = `badge-${level.level}`;
+                badgeEl.className = 'badge-locked glass-panel p-3 rounded-lg flex flex-col items-center justify-center text-center transition-all duration-300';
+                badgeEl.innerHTML = `<div class="text-4xl">${level.badge.icon}</div><span class="font-semibold text-xs mt-2">${level.badge.name}</span>`;
+                badgesContainer.appendChild(badgeEl);
+            });
+        }
+
+        function updateBadgesUI() {
+            gameState.unlockedBadges.forEach(badge => {
+                const level = gameData.find(l => l.badge.name === badge.name);
+                if (level) {
+                    const badgeEl = document.getElementById(`badge-${level.level}`);
+                    badgeEl.classList.remove('badge-locked');
+                    badgeEl.classList.add('badge-unlocked');
+                }
+            });
+        }
+
+        function switchTab(tabName) {
+            const tabPlayers = document.getElementById('tab-players');
+            const tabCompanies = document.getElementById('tab-companies');
+            const boardPlayers = document.getElementById('leaderboard-players');
+            const boardCompanies = document.getElementById('leaderboard-companies');
+
+            if (tabName === 'players') {
+                tabPlayers.classList.add('tab-active');
+                tabPlayers.classList.remove('tab-inactive');
+                tabCompanies.classList.add('tab-inactive');
+                tabCompanies.classList.remove('tab-active');
+                boardPlayers.classList.remove('hidden');
+                boardCompanies.classList.add('hidden');
+            } else {
+                tabCompanies.classList.add('tab-active');
+                tabCompanies.classList.remove('tab-inactive');
+                tabPlayers.classList.add('tab-inactive');
+                tabPlayers.classList.remove('tab-active');
+                boardCompanies.classList.remove('hidden');
+                boardPlayers.classList.add('hidden');
+            }
+        }
+        
+        function renderLeaderboardPlayers() {
+            const leaderboardBody = document.getElementById('leaderboard-body-players');
+            leaderboardBody.innerHTML = '';
+            const sortedPlayers = [...allPlayers].sort((a, b) => b.score - a.score);
+            if (sortedPlayers.length === 0) {
+                leaderboardBody.innerHTML = '<tr><td colspan="5" class="text-center p-4 text-gray-400">Aún no hay participantes. ¡Sé el primero!</td></tr>';
+                return;
+            }
+            sortedPlayers.forEach((player, index) => {
+                const rank = index + 1;
+                const row = document.createElement('tr');
+                row.className = 'border-b border-gray-700 hover:bg-gray-800/50';
+                row.innerHTML = `
+                    <td class="p-2 sm:p-3 text-center"><span class="font-bold text-xl ${rank === 1 ? 'text-amber-400' : (rank === 2 ? 'text-gray-300' : (rank === 3 ? 'text-amber-600' : ''))}">${rank}</span></td>
+                    <td class="p-2 sm:p-3 font-semibold">${player.name}</td>
+                    <td class="p-2 sm:p-3 text-gray-400">${player.worksite}</td>
+                    <td class="p-2 sm:p-3 font-bold text-amber-400 text-lg">${player.score}</td>
+                    <td class="p-2 sm:p-3 font-bold text-white text-center">${player.badges.length}</td>`;
+                leaderboardBody.appendChild(row);
+            });
+        }
+
+        function renderLeaderboardCompanies() {
+            const leaderboardBody = document.getElementById('leaderboard-body-companies');
+            leaderboardBody.innerHTML = '';
+            const companyData = {};
+            allPlayers.forEach(player => {
+                if (!companyData[player.worksite]) {
+                    companyData[player.worksite] = { name: player.worksite, totalBadges: 0 };
+                }
+                companyData[player.worksite].totalBadges += player.badges.length;
+            });
+            const sortedCompanies = Object.values(companyData).sort((a, b) => b.totalBadges - a.totalBadges);
+            if (sortedCompanies.length === 0) {
+                leaderboardBody.innerHTML = '<tr><td colspan="3" class="text-center p-4 text-gray-400">Aún no hay obras participando.</td></tr>';
+                return;
+            }
+            sortedCompanies.forEach((company, index) => {
+                const rank = index + 1;
+                const row = document.createElement('tr');
+                row.className = 'border-b border-gray-700 hover:bg-gray-800/50';
+                row.innerHTML = `<td class="p-2 sm:p-3 text-center"><span class="font-bold text-xl ${rank === 1 ? 'text-amber-400' : (rank === 2 ? 'text-gray-300' : (rank === 3 ? 'text-amber-600' : ''))}">${rank}</span></td><td class="p-2 sm:p-3 font-semibold">${company.name}</td><td class="p-2 sm:p-3 font-bold text-amber-400 text-lg">${company.totalBadges}</td>`;
+                leaderboardBody.appendChild(row);
+            });
+        }
+
+        // --- AUDIO FUNCTIONS ---
+        function playLevelMusic(levelIndex) {
+            if (music) music.stop();
+            if (isMuted) return;
+
+            Tone.Transport.cancel();
+            Tone.Transport.stop();
+            
+            const levelThemes = [
+                () => new Tone.Loop(time => new Tone.Synth({oscillator: {type: "pulse", width: 0.6}, envelope: {attack: 0.01, decay: 0.1, sustain: 0.2, release: 0.2}}).toDestination().triggerAttackRelease("C4", "8n", time), "2n").start(0),
+                () => new Tone.Loop(time => new Tone.MembraneSynth({pitchDecay: 0.1, octaves: 5}).toDestination().triggerAttackRelease("C1", "4n", time), "1n").start(0),
+                () => new Tone.Loop(time => new Tone.FMSynth({harmonicity: 1.5, modulationIndex: 3, envelope: {attack: 0.01, decay: 0.2, release: 0.2}}).toDestination().triggerAttackRelease("C2", "2n", time), "1n").start(0),
+                () => new Tone.Loop(time => new Tone.Synth({oscillator: {type: "sawtooth"}, filter: {type: "lowpass", frequency: 400}}).toDestination().triggerAttackRelease("G2", "1n", time), "1n").start(0),
+                () => new Tone.Loop(time => new Tone.PluckSynth({attackNoise: 0.5, dampening: 8000, resonance: 0.9}).toDestination().triggerAttackRelease("C3", "4n", time), "2n").start(0),
+                () => new Tone.Loop(time => new Tone.NoiseSynth({noise:{type:"pink"}, envelope:{attack:0.5, decay:0.1, sustain:0.2, release: 0.5}}).toDestination().triggerAttackRelease("2n", time), "1m").start(0),
+                () => new Tone.Loop(time => new Tone.MetalSynth({frequency: 150, envelope: {attack: 0.01, decay: 0.4, release: 0.2}}).toDestination().triggerAttackRelease("C4", "16n", time), "4n").start(0)
+            ];
+
+            music = levelThemes[levelIndex]();
+            Tone.Transport.start();
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            Tone.Destination.mute = isMuted;
+            iconMuted.classList.toggle('hidden', !isMuted);
+            iconUnmuted.classList.toggle('hidden', isMuted);
+            if (!isMuted && gameState.currentLevelIndex < gameData.length) {
+                playLevelMusic(gameState.currentLevelIndex);
+            }
+        }
+
+        // --- FIREBASE FUNCTIONS ---
+        async function saveProgress() {
+            if (!auth.currentUser) {
+                console.error("No authenticated user to save progress for.");
+                return;
+            }
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const playerDocRef = doc(db, `/artifacts/${appId}/public/data/players`, auth.currentUser.uid);
+            
+            const playerData = {
+                uid: auth.currentUser.uid,
+                name: gameState.currentUser.name,
+                worksite: gameState.currentUser.worksite,
+                score: gameState.score,
+                badges: gameState.unlockedBadges.map(b => b.name)
+            };
+
+            try {
+                await setDoc(playerDocRef, playerData, { merge: true });
+            } catch (error) {
+                console.error("Error saving progress to Firestore:", error);
+            }
+        }
+
+        function listenToLeaderboard() {
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const playersCollectionRef = collection(db, `/artifacts/${appId}/public/data/players`);
+
+            onSnapshot(playersCollectionRef, (snapshot) => {
+                allPlayers = [];
+                snapshot.forEach((doc) => {
+                    allPlayers.push(doc.data());
+                });
+                console.log("Updated leaderboard data:", allPlayers);
+                // Re-render leaderboards if they are visible
+                if (!screens['dashboard-screen'].classList.contains('hidden')) {
+                    renderLeaderboardPlayers();
+                    renderLeaderboardCompanies();
+                }
+            }, (error) => {
+                console.error("Error listening to leaderboard:", error);
+            });
+        }
+
+        function downloadDataAsExcel() {
+            const ws_participantes = XLSX.utils.json_to_sheet(allPlayers.map(p => ({
+                Nombre: p.name,
+                Obra: p.worksite,
+                Puntaje: p.score,
+                Insignias_Obtenidas: p.badges.join(', ')
+            })));
+
+            const allQuestions = [];
+            gameData.forEach(level => {
+                level.questions.forEach(q => {
+                    allQuestions.push({
+                        Nivel: level.title,
+                        Pregunta: q.question,
+                        Opcion_1: q.options ? q.options[0] : 'N/A',
+                        Opcion_2: q.options ? q.options[1] : 'N/A',
+                        Opcion_3: q.options ? q.options[2] : 'N/A',
+                        Opcion_4: q.options ? q.options[3] : 'N/A',
+                        Respuesta_Correcta: q.answer,
+                        Norma_Referencia: q.norma
+                    });
+                });
+            });
+            const ws_preguntas = XLSX.utils.json_to_sheet(allQuestions);
+
+            const results = [];
+            allPlayers.forEach(player => {
+                const playerResult = { Nombre: player.name, Obra: player.worksite };
+                gameData.forEach(level => {
+                    playerResult[level.badge.name] = player.badges.includes(level.badge.name) ? "Completado" : "Pendiente";
+                });
+                results.push(playerResult);
+            });
+            const ws_resultados = XLSX.utils.json_to_sheet(results);
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws_participantes, "Participantes");
+            XLSX.utils.book_append_sheet(wb, ws_preguntas, "Base de Preguntas");
+            XLSX.utils.book_append_sheet(wb, ws_resultados, "Resultados por Nivel");
+
+            XLSX.writeFile(wb, "Reporte_Heroes_De_La_Seguridad.xlsx");
+        }
+
+        // --- ANIMATION FUNCTIONS ---
+        function startLoginAnimation() {
+            const canvas = document.getElementById('login-animation-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            
+            const icons = ['⛑️', '🔧', '⚠️', '🔩', '⚡', '🔥', '⚙️'];
+            let floatingIcons = [];
+
+            class FloatingIcon {
+                constructor() {
+                    this.x = Math.random() * canvas.width;
+                    this.y = Math.random() * canvas.height;
+                    this.size = Math.random() * 20 + 20;
+                    this.speedX = Math.random() * 0.5 - 0.25;
+                    this.speedY = Math.random() * 0.5 - 0.25;
+                    this.icon = icons[Math.floor(Math.random() * icons.length)];
+                }
+                update() {
+                    this.x += this.speedX;
+                    this.y += this.speedY;
+                    if (this.x < 0 || this.x > canvas.width) this.speedX *= -1;
+                    if (this.y < 0 || this.y > canvas.height) this.speedY *= -1;
+                }
+                draw() {
+                    ctx.font = `${this.size}px Arial`;
+                    ctx.globalAlpha = 0.5;
+                    ctx.fillText(this.icon, this.x, this.y);
+                    ctx.globalAlpha = 1.0;
+                }
+            }
+
+            function initIcons() {
+                for (let i = 0; i < 30; i++) {
+                    floatingIcons.push(new FloatingIcon());
+                }
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                for (let i = 0; i < floatingIcons.length; i++) {
+                    floatingIcons[i].update();
+                    floatingIcons[i].draw();
+                }
+                loginAnimationId = requestAnimationFrame(animate);
+            }
+            
+            initIcons();
+            animate();
+
+            window.addEventListener('resize', () => {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+                floatingIcons = [];
+                initIcons();
+            });
+        }
+
+        function triggerCelebration(isGrandFinale = false) {
+            const canvas = document.getElementById('celebration-canvas');
+            const ctx = canvas.getContext('2d');
+            const parent = canvas.parentElement;
+            canvas.width = parent.offsetWidth;
+            canvas.height = parent.offsetHeight;
+
+            let particles = [];
+            const particleCount = isGrandFinale ? 300 : 150;
+            const colors = ['#06b6d4', '#f59e0b', '#10b981', '#ef4444', '#ffffff'];
+            const specialEmojis = ['🚀', '🎈', '🎉'];
+
+            class Particle {
+                constructor(x, y, isSpecial = false) {
+                    this.x = x;
+                    this.y = y;
+                    this.isSpecial = isSpecial;
+                    if (this.isSpecial) {
+                        this.emoji = specialEmojis[Math.floor(Math.random() * specialEmojis.length)];
+                        this.size = Math.random() * 20 + 20;
+                        this.speedX = Math.random() * 6 - 3;
+                        this.speedY = Math.random() * -10 - 5; // Go upwards
+                    } else {
+                        this.size = Math.random() * 5 + 2;
+                        this.speedX = Math.random() * 3 - 1.5;
+                        this.speedY = Math.random() * 3 - 1.5;
+                    }
+                    this.color = colors[Math.floor(Math.random() * colors.length)];
+                    this.life = 100;
+                }
+                update() {
+                    this.x += this.speedX;
+                    this.y += this.speedY;
+                    if (!this.isSpecial) {
+                        this.speedY += 0.05; // Gravity
+                    }
+                    this.life -= 1;
+                }
+                draw() {
+                    ctx.globalAlpha = this.life / 100;
+                    if (this.isSpecial) {
+                        ctx.font = `${this.size}px Arial`;
+                        ctx.fillText(this.emoji, this.x, this.y);
+                    } else {
+                        ctx.fillStyle = this.color;
+                        ctx.beginPath();
+                        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.globalAlpha = 1.0;
+                }
+            }
+
+            function initParticles() {
+                const centerX = canvas.width / 2;
+                const centerY = canvas.height / 2;
+                for (let i = 0; i < particleCount; i++) {
+                    const isSpecial = Math.random() > 0.9;
+                    particles.push(new Particle(centerX, centerY, isSpecial));
+                }
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    particles[i].update();
+                    particles[i].draw();
+                    if (particles[i].life <= 0) {
+                        particles.splice(i, 1);
+                    }
+                }
+                if (particles.length > 0) {
+                    celebrationAnimationId = requestAnimationFrame(animate);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+
+            initParticles();
+            animate();
+        }
+
+    </script>
+</body>
+</html>
